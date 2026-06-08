@@ -21,7 +21,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=34" />
+  <link rel="stylesheet" href="styles.css?v=37" />
 </head>
 <body>
   <div id="app">
@@ -44,6 +44,7 @@
       <div class="settings-left">
         <button type="button" class="speed-btn" id="btn-help" aria-label="ヘルプを表示">❓ ヘルプ</button>
         <button type="button" class="speed-btn" id="btn-theme" aria-label="表示テーマを切り替え">🌓 テーマ</button>
+        <button type="button" class="speed-btn" id="btn-register" aria-label="クイックフレーズを登録">📝 登録</button>
       </div>
       <div class="settings-right">
         <span>走査速度：<strong id="speed-label">1.0秒</strong></span>
@@ -63,7 +64,7 @@
       <button type="button" id="btn-install-dismiss" class="install-snackbar-close" aria-label="閉じる">×</button>
     </div>
   </div>
-  <script src="app.js?v=34" defer></script>
+  <script src="app.js?v=40" defer></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

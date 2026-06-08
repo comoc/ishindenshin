@@ -57,6 +57,31 @@ const EMOJIS = [
   '🍜','☕','🍵','🚗','🏠','🏥','💊','📱','💻','📺','🎵','📚','✉️','✅','❌','❓',
 ];
 
+// ---------- クイックフレーズ（絵文字キーへの定型文割り当て） --------------------
+// ひらがなパネル左から2列目の 5 つの絵文字キーに、介護者が任意の文字列
+// （各最大 9 文字）を割り当てられる。未登録のキーは既定の絵文字を入力する。
+const PHRASE_STORAGE_KEY = 'emojiPhrases';
+const PHRASE_MAX = 9;
+const PHRASE_EMOJIS = ['🙋', '🙅', '😊', '😢', '😒'];
+
+function loadPhrases() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(PHRASE_STORAGE_KEY) || '[]');
+    return PHRASE_EMOJIS.map((_, i) =>
+      typeof arr[i] === 'string' ? arr[i].slice(0, PHRASE_MAX) : '');
+  } catch (_) {
+    return PHRASE_EMOJIS.map(() => '');
+  }
+}
+
+function savePhrases() {
+  try {
+    localStorage.setItem(PHRASE_STORAGE_KEY, JSON.stringify(emojiPhrases));
+  } catch (_) {}
+}
+
+let emojiPhrases = loadPhrases();
+
 // ---------- アプリ状態 ----------------------------------------------------------
 const state = {
   scanInterval: 1000,        // 走査間隔(ms)
@@ -104,7 +129,11 @@ function showToast(msg, ms = 1800) {
 
 function buildHiraganaPanel() {
   const ch = (c) => ({ label: c, kind: 'char', action: () => inputHiragana(c) });
-  const em = (e) => ({ label: e, kind: 'char', action: () => appendText(e) });
+  // 絵文字キー：登録された定型文があればそれを表示・入力し、なければ既定の絵文字。
+  const em = (i) => {
+    const value = emojiPhrases[i] || PHRASE_EMOJIS[i];
+    return { label: value, kind: 'char', action: () => appendText(value) };
+  };
   const empty = { empty: true };
   const fn = (label, action) => ({ label, kind: 'func', action });
 
@@ -112,21 +141,21 @@ function buildHiraganaPanel() {
   // あ・か・さ・た・な・は・ま・や・ら・わ ／ 記号 ／ 絵文字 ／ 機能 の順に並べる。
   const grid = [
     // あ段
-    [fn('スペース', () => appendText('　')), em('🙋'), ch('ー'), ch('わ'), ch('ら'), ch('や'),
+    [fn('スペース', () => appendText('　')), em(0), ch('ー'), ch('わ'), ch('ら'), ch('や'),
      ch('ま'), ch('は'), ch('な'), ch('た'), ch('さ'), ch('か'), ch('あ')],
     // い段
-    [fn('一文字消去', () => deleteOne()), em('🙅'), ch('、'), ch('を'), ch('り'), empty,
+    [fn('一文字消去', () => deleteOne()), em(1), ch('、'), ch('を'), ch('り'), empty,
      ch('み'), ch('ひ'), ch('に'), ch('ち'), ch('し'), ch('き'), ch('い')],
     // う段
-    [fn('読み上げ', () => speakComposed()), em('😊'), ch('。'), ch('ん'), ch('る'), ch('ゆ'),
+    [fn('読み上げ', () => speakComposed()), em(2), ch('。'), ch('ん'), ch('る'), ch('ゆ'),
      ch('む'), ch('ふ'), ch('ぬ'), ch('つ'), ch('す'), ch('く'), ch('う')],
     // え段
-    [empty, em('😢'), ch('？'),
+    [empty, em(3), ch('？'),
      { label: 'ぁ', kind: 'char', action: () => applySmallToLast() },
      ch('れ'), empty,
      ch('め'), ch('へ'), ch('ね'), ch('て'), ch('せ'), ch('け'), ch('え')],
     // お段
-    [fn('全消去', () => clearText()), em('😒'), ch('！'),
+    [fn('全消去', () => clearText()), em(4), ch('！'),
      { label: '゛', kind: 'char', action: () => applyDakutenToLast() },
      ch('ろ'), ch('よ'),
      ch('も'), ch('ほ'), ch('の'), ch('と'), ch('そ'), ch('こ'), ch('お')],
@@ -201,6 +230,61 @@ function buildSettingsPanel() {
   };
 }
 
+// クイックフレーズ登録専用パネル。マウス／タッチで操作する前提（走査なし）。
+// フッターの「登録」ボタンから開き、5 つの絵文字キーへの定型文を編集する。
+let registerReturnKey = 'hiragana';
+
+function buildRegisterPanel() {
+  const extra = () => {
+    const wrap = document.createElement('div');
+    wrap.appendChild(buildPhraseEditor());
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'speed-btn register-back';
+    back.textContent = '完了して戻る';
+    back.addEventListener('click', () => setPanel(registerReturnKey));
+    wrap.appendChild(back);
+    return wrap;
+  };
+  return { title: 'クイックフレーズ登録', noScan: true, columns: 1, grid: [], extra };
+}
+
+// 絵文字キーへのクイックフレーズ登録フォーム。介護者がマウス／キーボードで
+// 各絵文字キーに割り当てる定型文（最大 9 文字）を入力する。入力即 localStorage 保存。
+function buildPhraseEditor() {
+  const wrap = document.createElement('div');
+  wrap.className = 'phrase-editor';
+
+  const h = document.createElement('h3');
+  h.textContent = 'クイックフレーズ登録（文字入力キー左の絵文字キー・各9文字まで）';
+  wrap.appendChild(h);
+
+  PHRASE_EMOJIS.forEach((emoji, i) => {
+    const row = document.createElement('label');
+    row.className = 'phrase-row';
+
+    const tag = document.createElement('span');
+    tag.className = 'phrase-emoji';
+    tag.textContent = emoji;
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = PHRASE_MAX;
+    inp.value = emojiPhrases[i];
+    inp.placeholder = '未登録（既定の絵文字を入力）';
+    inp.addEventListener('input', () => {
+      emojiPhrases[i] = inp.value.slice(0, PHRASE_MAX);
+      savePhrases();
+    });
+
+    row.appendChild(tag);
+    row.appendChild(inp);
+    wrap.appendChild(row);
+  });
+
+  return wrap;
+}
+
 function buildEmailPanel() {
   return {
     title: 'メール送信',
@@ -256,6 +340,7 @@ const PANEL_BUILDERS = {
   appliance: buildAppliancePanel,
   settings:  buildSettingsPanel,
   email:     buildEmailPanel,
+  register:  buildRegisterPanel,
 };
 
 // ---------- レンダリング --------------------------------------------------------
@@ -269,16 +354,28 @@ function setPanel(key) {
   state.rowDir = 1;
   state.rowCycles = 0;
   currentPanel = PANEL_BUILDERS[key]();
+  // 登録など入力フォーム専用パネルでは、文章表示エリアを隠す。
+  document.body.classList.toggle('panel-register', key === 'register');
   // パネルが指定していれば初期列・走査方向を採用
   state.colIndex = currentPanel.startCol ?? 0;
   state.colDir = currentPanel.startColDir ?? 1;
   renderPanel();
+  if (currentPanel.noScan) {
+    // 走査不要パネル：タイマーを止めてハイライトも消し、静止状態にする。
+    stopScan();
+    clearHighlights();
+    return;
+  }
   if (!colHasSelectable(state.colIndex)) advanceCol();
+  // 走査不要パネル（設定）から戻ってきた場合に走査を再開させる。
+  startScan();
 }
 
 function renderPanel() {
   const host = $panel();
   host.innerHTML = '';
+  // 付加 UI（フォーム）を持つパネルはスクロール可能にし、グリッドの高さ固定を解く。
+  host.classList.toggle('with-extra', typeof currentPanel.extra === 'function');
 
   const grid = document.createElement('div');
   grid.className = 'grid';
@@ -346,6 +443,11 @@ function renderPanel() {
   });
 
   host.appendChild(grid);
+  // パネルが走査グリッド以外の付加 UI（介護者向けフォーム等）を持つ場合は
+  // グリッドの下に描画する。走査対象にはならない。
+  if (typeof currentPanel.extra === 'function') {
+    host.appendChild(currentPanel.extra());
+  }
   applyHighlight();
 }
 
@@ -437,6 +539,9 @@ function clearFadeTimer() {
 // ---------- 走査ロジック --------------------------------------------------------
 function startScan(initialDelayMs) {
   stopScan();
+  // 走査不要パネル（設定）では、速度変更やタップ後の restartScan が呼ばれても
+  // タイマーを動かさない。
+  if (currentPanel && currentPanel.noScan) return;
   if (!(initialDelayMs > 0)) {
     state.scanTimer = setInterval(tick, state.scanInterval);
     return;
@@ -544,6 +649,9 @@ function onSwitch() {
     selectModal();
     return;
   }
+
+  // 走査不要パネル（設定）ではスイッチ入力では何もしない（マウス／タッチ専用）。
+  if (currentPanel && currentPanel.noScan) return;
 
   // 列スキャン中 → 列を確定して行スキャンへ
   if (state.scanMode === 'col') {
@@ -778,7 +886,7 @@ function adjustSpeed(deltaMs) {
   setSpeed(state.scanInterval + deltaMs);
 }
 
-const SPEED_COOKIE = 'scanInterval';
+const SPEED_STORAGE_KEY = 'scanInterval';
 
 function readCookie(name) {
   const m = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
@@ -791,7 +899,8 @@ function writeCookie(name, value) {
 }
 
 function loadSavedSpeed(fallback) {
-  const raw = readCookie(SPEED_COOKIE);
+  let raw = null;
+  try { raw = localStorage.getItem(SPEED_STORAGE_KEY); } catch (_) {}
   const n = raw == null ? NaN : parseInt(raw, 10);
   return Number.isFinite(n) ? n : fallback;
 }
@@ -801,7 +910,7 @@ function setSpeed(ms) {
   const snapped = Math.round(ms / 200) * 200;
   state.scanInterval = Math.max(200, Math.min(3000, snapped));
   $('#speed-label').textContent = (state.scanInterval / 1000).toFixed(1) + '秒';
-  writeCookie(SPEED_COOKIE, state.scanInterval);
+  try { localStorage.setItem(SPEED_STORAGE_KEY, state.scanInterval); } catch (_) {}
   restartScan();
   showToast(`走査速度: ${(state.scanInterval / 1000).toFixed(1)}秒`);
 }
@@ -969,6 +1078,9 @@ function setGamepadStatus(connected, name) {
 // ---------- キーボード入力 ------------------------------------------------------
 let switchHeld = false;
 window.addEventListener('keydown', (e) => {
+  // フレーズ登録欄など入力フィールドにフォーカス中は、Space 等を走査スイッチに
+  // 奪わせず通常の文字入力として扱う。
+  if (e.target instanceof HTMLInputElement) return;
   // 何らかのキー入力があった時点でキーボード接続を確定
   setKeyboardStatus(true);
   // ページ全体のスクロールやデフォルト動作を抑止
@@ -1159,6 +1271,10 @@ function init() {
   $('#btn-faster').addEventListener('click', () => adjustSpeed(-200));
   $('#btn-help').addEventListener('click', () => showHelp());
   $('#btn-theme').addEventListener('click', () => toggleTheme());
+  $('#btn-register').addEventListener('click', () => {
+    if (state.panelKey !== 'register') registerReturnKey = state.panelKey;
+    setPanel('register');
+  });
   $('#btn-install').addEventListener('click', triggerInstall);
   $('#btn-install-dismiss').addEventListener('click', dismissInstallSnackbar);
   maybeShowInstallSnackbar();
